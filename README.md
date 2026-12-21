@@ -244,7 +244,7 @@ the box shows what was heard and where it went.
 | `16 attack error` · `7 serve error` · `5 handling error` · `9 dig error` | the matching error (a bare "error" is refused: say which) |
 | `14 in play dug by 12` | kept-in-play attack plus the other team's dig |
 | `7 kill 1 deep` · `7 kill 4 short` · `7 kill tip` · `14 kill 51` | attack with zone, short/deep, tip, middle set |
-| `Lakeside 12 ace` | one stat for the named team; the tab stays where it is |
+| `Lakeside 12 ace` | a stat for the named team; the tab stays where it is |
 | `switch` … / `other side` … | flips the default team tab, until switched back |
 | `team ace` · `kill` (no number) | Team / unassigned · the player already selected |
 | `undo` · `scratch that` | takes back your last stat |
@@ -252,6 +252,15 @@ the box shows what was heard and where it went.
 **Which team.** Stats go to the team on the tab, shown as **→ Team** at the end of the box.
 Leave the tab on your own team and say the opponent's name for their stats. A number that
 isn't on that team's roster is refused rather than guessed.
+
+**A whole rally in one breath.** One line can hold several plays:
+`Lakeside 12 serve Ridgeview 11 pass 2 2 assist 7 kill 1 deep` records four stats. A new
+play starts at each number followed by a stat. A team name covers the plays after it **in
+that line**, until another team is named; the next line starts from the tab again. In a
+line with several plays every play needs its number (or `team`). Plays that read cleanly
+are recorded, any that don't are listed in red, and one **Undo** takes back the whole
+line. A zone and a following stat can collide: `9 kill 5 dig` is #9's kill plus #5's dig,
+not a kill into zone 5. Say `9 kill zone 5 deep` or pause between plays.
 
 **Location** is optional, as with taps. A zone 1–6 after an attack places it in that zone.
 *Short* puts it toward the net and *deep* toward the end line. With neither, it goes in the
