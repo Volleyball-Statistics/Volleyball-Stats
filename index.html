@@ -137,6 +137,22 @@
      later in this sheet and would otherwise win and show it on a desktop */
   .teamtabs.boxteams{display:none;margin:11px 0 0}
   @media(max-width:820px){.tally{grid-template-columns:1fr}}
+  /* voice entry: mic + a text box (also the keyboard-dictation fallback) */
+  .voice{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:9px 11px;margin-bottom:14px}
+  .voice .mic{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+    background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+  .voice .mic.on{background:var(--bad);border-color:var(--bad);color:#fff;animation:vpulse 1.4s ease-in-out infinite}
+  @keyframes vpulse{50%{box-shadow:0 0 0 6px color-mix(in srgb, var(--bad) 25%, transparent)}}
+  @media (prefers-reduced-motion: reduce){.voice .mic.on{animation:none}}
+  .voice .vbody{flex:1;min-width:0}
+  .voice .vrow{display:flex;gap:8px;align-items:center}
+  .voice input{flex:1;min-width:0}
+  .voice .vteam{flex:none;max-width:40%;font-weight:700;font-size:12px;color:var(--accent);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .voice .vheard{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .voice .vheard.bad{color:var(--bad-ink)}
+  @media(max-width:700px){.voice{padding:8px 9px;margin-bottom:11px}.voice input{font-size:16px}}
   .teamtabs{display:flex;gap:3px;background:var(--panel2);padding:3px;border-radius:8px;margin-bottom:10px}
   .teamtabs button{flex:1;padding:7px;border-radius:6px;font-weight:700;font-size:12px;color:var(--muted);
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -922,6 +938,7 @@ document.querySelectorAll('nav button').forEach(b=>{
 });
 
 function render(){
+  if(view !== 'match' && voice.on) stopMic();
   const scroll = window.scrollY;
   app.innerHTML = ({match:vMatch, box:vBox, teams:vTeams, matches:vMatches})[view]();
   wire();
@@ -1040,6 +1057,22 @@ function vMatch(){
       <div class="ctl"><button data-pt="b,-1">−</button><button data-pt="b,1">+</button></div>
     </div>
     <div class="setpills">${setPills}</div>
+  </div>
+
+  <div class="voice">
+    <button class="mic ${voice.on?'on':''}" data-mic aria-pressed="${voice.on}"
+      title="${voice.on ? 'Listening \u2014 tap to stop' : 'Tap to start listening'}" aria-label="Voice entry">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor"
+        d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12Z"/></svg>
+    </button>
+    <div class="vbody">
+      <div class="vrow">
+        <input data-voicein enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
+          aria-label="Voice or typed entry" placeholder="Say or type: 7 kill 1 deep">
+        <span class="vteam" title="Stats go to this team. Say the other team's name or \u201cswitch\u201d to change.">\u2192 ${esc(t.name)}</span>
+      </div>
+      <div class="vheard ${voice.bad?'bad':''}" id="vheard">${esc(voice.heard) || `Number + stat: <i>7 kill</i> \u00b7 <i>12 ace</i> \u00b7 <i>3 pass 2</i> \u00b7 <i>9 in play dug by 4</i> \u00b7 <i>${esc(teamName(ui.side==='a'?m.teamB:m.teamA).split(' ')[0])} 5 block</i> \u00b7 <i>undo</i>`}</div>
+    </div>
   </div>
 
   <div class="tally">
@@ -1511,6 +1544,15 @@ function wire(){
   on('[data-placekills]','click', e => { S.ui.placeKills = e.currentTarget.dataset.placekills === '1'; save(); render(); });
   on('[data-placecsv]','click', exportPlacementCsv);
   on('[data-stat]','click', e => requestStat(e.currentTarget.dataset.stat));
+  on('[data-mic]','click', () => voice.on ? stopMic() : startMic());
+  on('[data-voicein]','keydown', e => {
+    if(e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = e.target.value.trim(); if(!v) return;
+    voice.refocus = true;
+    voiceRun([v], true);
+  });
+  if(voice.refocus){ voice.refocus = false; app.querySelector('[data-voicein]')?.focus(); }
   on('[data-undo]','click', undo);
   on('[data-edit]','click', e => openEdit(e.currentTarget.dataset.edit));
   // <details> resets on every re-render, so its open state has to be persisted
@@ -1701,7 +1743,7 @@ function requestStat(stat){
 
 /* loc = {shot, from, play, x, y, dig} from the popup; x/y absent when skipped.
    dig = the defender who dug a kept-in-play attack — logged as their own Dig. */
-function addStat(stat, loc=null){
+function addStat(stat, loc=null, who=''){
   const s = selection(); if(!s) return;
   const {m, teamId, sel} = s;
   if(!sel) return toast('Select a player first');
@@ -1730,7 +1772,7 @@ function addStat(stat, loc=null){
     note += ` · dug by ${dp ? pFull(dp) : 'team'}`;
   }
   save(); render();
-  toast(STAT_LABEL[stat] + note, ids);
+  toast(who + STAT_LABEL[stat] + note, ids);
 }
 
 /* ---------- placement popup ----------
@@ -1917,6 +1959,307 @@ document.addEventListener('keydown', e => {
   if(k === 'z'){ e.preventDefault(); return undo(); }
   if(STAT_BY_KB[k]){ e.preventDefault(); requestStat(STAT_BY_KB[k]); }
 });
+
+/* ---------- voice entry ----------
+   Say (or type) what happened: "7 kill", "12 ace", "3 pass 2",
+   "Lakeside 9 kill 1 deep", "14 in play dug by 5", "undo".
+   The parser is pure (text + rosters in, a plan out) so it can be tested
+   without a microphone; voiceRun() then records through addStat like a tap.
+
+   Which team: whatever team tab is showing is the default. Saying a team's
+   name records that one stat for that team and leaves the tab alone, so
+   "Lakeside 12 ace" between your own stats needs no switching back.
+   "Switch" / "other side" changes the tab itself, until switched again.
+
+   Location (attacks only, always optional): a zone 1-6 after the stat, then
+   short or deep. Short is toward the net, deep toward the end line. */
+const NUM_WORDS = {zero:0, one:1, won:1, two:2, three:3, four:4, for:4, five:5, six:6,
+  seven:7, eight:8, ate:8, nine:9, ten:10, eleven:11, twelve:12, thirteen:13,
+  fourteen:14, fifteen:15, sixteen:16, seventeen:17, eighteen:18, nineteen:19};
+const TENS_WORDS = {twenty:20, thirty:30, forty:40, fifty:50, sixty:60, seventy:70, eighty:80, ninety:90};
+
+/* Longest phrase wins, so "attack error" beats "attack" and "block assist"
+   beats "block". Every phrase is matched on whole words. */
+const VOICE_PHRASES = [
+  ['kill', 'kill'], ['kills', 'kill'], ['killed', 'kill'],
+  ['attack error', 'attackErr'], ['attacking error', 'attackErr'], ['hitting error', 'attackErr'],
+  ['hit error', 'attackErr'], ['hit out', 'attackErr'], ['attack out', 'attackErr'],
+  ['in play', 'attack0'], ['kept in play', 'attack0'], ['attack', 'attack0'],
+  ['attempt', 'attack0'], ['swing', 'attack0'],
+  ['ace', 'ace'], ['aces', 'ace'], ['service ace', 'ace'], ['serve ace', 'ace'],
+  ['serve error', 'serveErr'], ['service error', 'serveErr'], ['serving error', 'serveErr'],
+  ['missed serve', 'serveErr'], ['serve out', 'serveErr'],
+  ['serve', 'serve0'], ['serve in', 'serve0'], ['serve in play', 'serve0'], ['serves', 'serve0'],
+  ['perfect pass', 'pass3'], ['receive error', 'recErr'], ['reception error', 'recErr'],
+  ['receiving error', 'recErr'], ['passing error', 'recErr'], ['shank', 'recErr'], ['shanked', 'recErr'],
+  ['assist', 'assist'], ['assists', 'assist'], ['set assist', 'assist'],
+  ['ball handling error', 'setErr'], ['handling error', 'setErr'], ['set error', 'setErr'],
+  ['setting error', 'setErr'], ['double', 'setErr'], ['lift', 'setErr'], ['carry', 'setErr'],
+  ['block', 'blockSolo'], ['solo block', 'blockSolo'], ['block solo', 'blockSolo'], ['stuff', 'blockSolo'],
+  ['stuff block', 'blockSolo'],
+  ['block assist', 'blockAssist'], ['assisted block', 'blockAssist'], ['double block', 'blockAssist'],
+  ['block error', 'blockErr'], ['blocking error', 'blockErr'],
+  ['dig', 'dig'], ['digs', 'dig'],
+  ['dig error', 'digErr'], ['missed dig', 'digErr'],
+].map(([p, stat]) => ({words: p.split(' '), kind: 'stat', v: stat}))
+.concat([
+  [['pass'],'pass'], [['passed'],'pass'], [['passing'],'pass'], [['receive'],'pass'], [['reception'],'pass'],
+  [['error'],'error'], [['errors'],'error'],
+  [['dug','by'],'digby'], [['dig','by'],'digby'], [['dug'],'digby'],
+  [['tip'],'shot','tip'], [['tipped'],'shot','tip'], [['tips'],'shot','tip'], [['roll'],'shot','tip'],
+  [['hit'],'shot','hit'], [['hard'],'shot','hit'],
+  [['power'],'from','L'], [['outside'],'from','L'], [['left','side'],'from','L'],
+  [['middle'],'from','M'], [['right','side'],'from','R'], [['right'],'from','R'], [['opposite'],'from','R'],
+  [['back','row'],'from','B'], [['pipe'],'from','B'],
+  [['short'],'depth','short'], [['shallow'],'depth','short'],
+  [['deep'],'depth','deep'], [['long'],'depth','deep'],
+  [['switch'],'switch'], [['other','side'],'switch'], [['other','team'],'switch'], [['opponent'],'switch'],
+  [['team'],'team'], [['to'],'two'], [['too'],'two'],
+  [['undo'],'undo'], [['scratch','that'],'undo'], [['delete','that'],'undo'], [['take','that','back'],'undo'],
+].map(([words, kind, v]) => ({words, kind, v})));
+
+/* words too common in team names to identify one */
+const TEAM_NOISE = new Set(['the','team','club','volleyball','vb','high','school','hs','of','and',
+  'boys','girls','mens','womens','varsity','jv','junior','senior','academy','college','university']);
+
+function voiceTokens(text){
+  const raw = String(text).toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const out = [];
+  for(let i = 0; i < raw.length; i++){
+    const w = raw[i];
+    if(/^\d+$/.test(w)){ out.push({w, n:+w}); continue; }
+    if(w in TENS_WORDS){
+      const next = raw[i+1], ones = next in NUM_WORDS ? NUM_WORDS[next] : null;
+      if(ones != null && ones >= 1 && ones <= 9){ out.push({w:w+' '+next, n:TENS_WORDS[w]+ones}); i++; }
+      else out.push({w, n:TENS_WORDS[w]});
+      continue;
+    }
+    if(w in NUM_WORDS){ out.push({w, n:NUM_WORDS[w]}); continue; }
+    out.push({w});
+  }
+  return out;
+}
+
+/* ctx = {teams:[{id, name, players:[{id, number, pos}]}] (the two in the match),
+          shownTeamId, selected:{[teamId]: playerId|'TEAM'}, typed}
+   Returns {undo:true}, {error}, or
+   {teamId, sel, stat, loc:{shot, from, play, x, y, dig}, digNo, zone, depth}. */
+function parseVoice(text, ctx){
+  const toks = voiceTokens(text);
+  if(!toks.length) return {error: 'Didn\u2019t catch that'};
+
+  // team-name words that pick out exactly one of the two teams
+  const nameWords = new Map();
+  for(const t of ctx.teams) for(const w of voiceTokens(t.name)){
+    if(w.n != null || w.w.length < 3 || TEAM_NOISE.has(w.w)) continue;
+    nameWords.set(w.w, nameWords.has(w.w) && nameWords.get(w.w) !== t.id ? null : t.id);
+  }
+
+  const items = [];
+  for(let i = 0; i < toks.length; ){
+    let best = null;
+    for(const ph of VOICE_PHRASES){
+      const L = ph.words.length;
+      if(L > (best?.words.length ?? 0) && ph.words.every((w, k) => toks[i+k]?.w === w)) best = ph;
+    }
+    if(best){ items.push({kind: best.kind, v: best.v}); i += best.words.length; continue; }
+    const t = toks[i++];
+    if(t.n != null){ items.push({kind:'num', n:t.n}); continue; }
+    const tid = nameWords.get(t.w);
+    if(tid){ items.push({kind:'teamname', v:tid}); continue; }
+    if(ctx.typed && t.w.length === 1 && STAT_BY_KB[t.w]) items.push({kind:'stat', v:STAT_BY_KB[t.w]});
+    // anything else ("number", "zone", "the", "from", "by") is filler
+  }
+
+  if(items.some(it => it.kind === 'undo') && !items.some(it => it.kind === 'stat')) return {undo:true};
+
+  const [idA, idB] = ctx.teams.map(t => t.id);
+  let teamId = ctx.shownTeamId;
+  const named = items.find(it => it.kind === 'teamname');
+  let sticky = false;
+  if(named) teamId = named.v;
+  else if(items.some(it => it.kind === 'switch')){ teamId = teamId === idA ? idB : idA; sticky = true; }
+
+  let jersey = null, saidTeam = false, stat = null, grade = null, zone = null, depth = null;
+  let shot = null, from = null, play = null, digNo = null, digTeam = false, wantDig = false, bareError = false;
+  for(let k = 0; k < items.length; k++){
+    const it = items[k];
+    const attack = ATTACK_STATS.has(stat);
+    if(it.kind === 'stat'){
+      if(!stat){ stat = it.v; continue; }
+      if(stat === 'attack0' && it.v === 'dig'){ wantDig = true; continue; }
+      continue;
+    }
+    if(it.kind === 'pass' && !stat){ stat = 'pass'; continue; }
+    if(it.kind === 'error' && !stat){ bareError = true; continue; }
+    if(it.kind === 'digby'){ wantDig = true; continue; }
+    if(it.kind === 'team'){
+      if(wantDig) digTeam = true; else if(!stat || !jersey) saidTeam = true;
+      continue;
+    }
+    if(it.kind === 'two'){ if(stat === 'pass' && grade == null) grade = 2; continue; }
+    if(it.kind === 'shot'){ shot = it.v; continue; }
+    if(it.kind === 'from'){ from = it.v; continue; }
+    if(it.kind === 'depth'){ depth = it.v; continue; }
+    if(it.kind !== 'num') continue;
+    const n = it.n;
+    if(!stat){ if(jersey == null) jersey = n; continue; }
+    if(stat === 'pass' && grade == null && n <= 3){ grade = n; continue; }
+    if(attack){
+      if(wantDig && digNo == null){ digNo = n; continue; }
+      if(MIDDLE_PLAYS.includes(String(n)) && n > 6 && !play){ play = String(n); continue; }
+      if(n >= 1 && n <= 6 && zone == null){ zone = n; continue; }
+      continue;
+    }
+    if(jersey == null && !saidTeam) jersey = n;     // "kill 7" works for non-attacks
+  }
+
+  if(stat === 'pass'){
+    if(grade == null) return {error: 'Say the pass grade: pass 3, 2, 1 or 0'};
+    stat = ['recErr','pass1','pass2','pass3'][grade];
+  }
+  if(!stat) return {error: bareError ? 'Which error? Say attack, serve, block, dig or handling error'
+                                     : 'No stat heard \u2014 say kill, ace, dig, pass 3\u2026'};
+
+  const t = ctx.teams.find(x => x.id === teamId);
+  let sel;
+  if(jersey != null){
+    const p = t.players.find(p => String(p.number ?? '').trim() === String(jersey));
+    if(!p) return {error: `No #${jersey} on ${t.name}`};
+    sel = p.id;
+  } else if(saidTeam) sel = 'TEAM';
+  else {
+    sel = ctx.selected[teamId];
+    if(!sel) return {error: `Say a jersey number (nobody selected on ${t.name})`};
+  }
+
+  const out = {teamId, sticky, sel, stat, zone, depth, loc: null};
+  if(ATTACK_STATS.has(stat)){
+    if(play) from = 'M';
+    const loc = {shot: shot || 'hit'};
+    if(from) loc.from = from;
+    if(play) loc.play = play;
+    if(zone){
+      const [x, y0] = ZONE_XY[zone];
+      const front = zone === 2 || zone === 3 || zone === 4;
+      const y = !depth ? y0 : front ? (depth === 'short' ? 6 : 25) : (depth === 'short' ? 38 : 80);
+      loc.x = x; loc.y = y;
+    }
+    if(wantDig && stat === 'attack0'){
+      const other = ctx.teams.find(x => x.id !== teamId);
+      if(digNo != null){
+        const d = other.players.find(p => String(p.number ?? '').trim() === String(digNo));
+        if(!d) return {error: `No #${digNo} on ${other.name} to dig it`};
+        loc.dig = d.id;
+      } else if(digTeam) loc.dig = 'TEAM';
+    }
+    out.loc = loc;
+  }
+  return out;
+}
+
+/* One plan from the recogniser's alternatives: the first that parses wins,
+   so "7 kill" heard as "7 skill" can still be rescued by alternative two. */
+function voicePlan(alts, typed=false){
+  const m = current(); if(!m) return {error: 'No match selected'};
+  const ctx = {
+    teams: [team(m.teamA), team(m.teamB)],
+    shownTeamId: S.ui.side === 'b' ? m.teamB : m.teamA,
+    selected: {[m.teamA]: S.ui['sel_'+m.teamA], [m.teamB]: S.ui['sel_'+m.teamB]},
+    typed,
+  };
+  let first = null;
+  for(const a of alts){
+    const r = parseVoice(a, ctx);
+    if(!r.error) return {...r, text: a};
+    first ??= {...r, text: a};
+  }
+  return first ?? {error: 'Didn\u2019t catch that'};
+}
+
+const voice = {on:false, rec:null, heard:'', bad:false, refocus:false};
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function voiceRun(alts, typed=false){
+  const plan = voicePlan(alts, typed);
+  const said = `\u201c${(plan.text ?? alts[0] ?? '').trim()}\u201d`;
+  if(plan.error){
+    voice.heard = `${said} \u2014 ${plan.error}`; voice.bad = true;
+    if(view === 'match') render(); else showHeard();
+    return toast(plan.error);
+  }
+  voice.bad = false;
+  if(plan.undo){ voice.heard = `${said} \u2014 undo`; return undo(); }
+  const m = current();
+  const shown = S.ui.side;
+  S.ui.side = plan.teamId === m.teamA ? 'a' : 'b';   // addStat records into the shown side
+  S.ui['sel_'+plan.teamId] = plan.sel;
+  const p = plan.sel === 'TEAM' ? null : player(plan.sel);
+  if(ATTACK_STATS.has(plan.stat)){
+    // same take-off memory as the placement popup: spoken wins, else last used, else position
+    plan.loc.from ??= S.ui['from_'+plan.sel] ?? FROM_BY_POS[p?.pos] ?? undefined;
+    if(plan.loc.from === undefined) delete plan.loc.from;
+    if(plan.loc.from) S.ui['from_'+plan.sel] = plan.loc.from;
+    if(plan.loc.play && plan.loc.from !== 'M') delete plan.loc.play;
+  }
+  const who = `${teamName(plan.teamId)} ${p ? pFull(p) : 'Team'}`;
+  const depth = plan.zone && plan.depth ? ` ${plan.depth}` : '';
+  voice.heard = `${said} \u2192 ${who} \u00b7 ${STAT_LABEL[plan.stat]}${plan.zone ? ` \u00b7 zone ${plan.zone}${depth}` : ''}`;
+  addStat(plan.stat, plan.loc, who + ' \u00b7 ');
+  if(!plan.sticky && S.ui.side !== shown){ S.ui.side = shown; save(); render(); }
+}
+
+function showHeard(text){
+  const el = document.getElementById('vheard'); if(!el) return;
+  el.textContent = text ?? voice.heard;
+  el.classList.toggle('bad', text == null && voice.bad);
+}
+
+function micUI(){
+  const b = document.querySelector('[data-mic]'); if(!b) return;
+  b.classList.toggle('on', voice.on);
+  b.setAttribute('aria-pressed', voice.on);
+  b.title = voice.on ? 'Listening \u2014 tap to stop' : 'Tap to start listening';
+}
+
+function startMic(){
+  if(!SpeechRec) return toast('Voice isn\u2019t available here \u2014 tap the box and use the keyboard\u2019s mic');
+  if(!current()) return toast('No match selected');
+  const r = new SpeechRec();
+  r.lang = navigator.language || 'en-US';
+  r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+  r.onresult = e => {
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i];
+      if(res.isFinal) voiceRun([...res].map(a => a.transcript));
+      else showHeard(res[0].transcript + '\u2026');
+    }
+  };
+  r.onerror = e => {
+    const fatal = {'not-allowed':'Microphone access is blocked \u2014 allow it in Settings',
+                   'service-not-allowed':'Speech recognition is turned off on this device',
+                   'network':'Voice needs a connection here \u2014 use the keyboard\u2019s mic instead',
+                   'audio-capture':'No microphone found'}[e.error];
+    if(fatal){ voice.on = false; micUI(); toast(fatal); }
+  };
+  // recognisers stop on silence or after a while; keep listening until tapped off
+  r.onend = () => {
+    if(voice.on && voice.rec === r){ try{ r.start(); }catch(_){ voice.on = false; micUI(); } }
+  };
+  voice.rec = r; voice.on = true;
+  try{ r.start(); }catch(_){ voice.on = false; }
+  micUI();
+}
+function stopMic(){
+  voice.on = false;
+  try{ voice.rec?.stop(); }catch(_){}
+  voice.rec = null;
+  micUI();
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && voice.on) stopMic(); });
 
 /* ---------- export helpers ---------- */
 function download(filename, text, type){

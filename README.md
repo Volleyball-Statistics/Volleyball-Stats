@@ -230,6 +230,39 @@ player × shot × zone, easy to pivot.
 Attacks recorded without a zone are counted and called out explicitly under the court
 rather than silently dropped — otherwise the chart would look complete when it wasn't.
 
+## Voice entry (Match tab)
+
+The bar under the score takes a spoken or typed line: **jersey number, then the stat**.
+Tap the mic once and it keeps listening until you tap it again (or leave the Match tab).
+Each line records straight away, with the same **Undo** toast as a tap, and the line under
+the box shows what was heard and where it went.
+
+| Say | Records |
+|---|---|
+| `7 kill` · `12 ace` · `5 dig` · `23 block` · `9 block assist` | that stat for that number |
+| `3 pass 2` · `3 pass 0` · `perfect pass` | reception, graded 3/2/1/0 |
+| `16 attack error` · `7 serve error` · `5 handling error` · `9 dig error` | the matching error (a bare "error" is refused: say which) |
+| `14 in play dug by 12` | kept-in-play attack plus the other team's dig |
+| `7 kill 1 deep` · `7 kill 4 short` · `7 kill tip` · `14 kill 51` | attack with zone, short/deep, tip, middle set |
+| `Lakeside 12 ace` | one stat for the named team; the tab stays where it is |
+| `switch` … / `other side` … | flips the default team tab, until switched back |
+| `team ace` · `kill` (no number) | Team / unassigned · the player already selected |
+| `undo` · `scratch that` | takes back your last stat |
+
+**Which team.** Stats go to the team on the tab, shown as **→ Team** at the end of the box.
+Leave the tab on your own team and say the opponent's name for their stats. A number that
+isn't on that team's roster is refused rather than guessed.
+
+**Location** is optional, as with taps. A zone 1–6 after an attack places it in that zone.
+*Short* puts it toward the net and *deep* toward the end line. With neither, it goes in the
+middle of the zone. Spoken spots are zone-level, not the exact point a tap gives.
+
+**Where it works.** The mic uses the browser's speech recognition (Safari on iPhone,
+Chrome on the Mac). Safari and Chrome may send the audio to Apple or Google to transcribe,
+and it needs a connection. Offline, or anywhere the mic button says voice is unavailable,
+tap the box and use the **keyboard's dictation mic**. Recent iPhones dictate on-device, and
+Return records the line. Typing works too (`7 k` uses the keyboard-shortcut letters).
+
 ## Fixing a mistake
 
 - **Undo** (the button, or `Z`) removes the most recent stat.
