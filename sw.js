@@ -9,7 +9,7 @@
 
    Bump VERSION whenever index.html changes, or phones will keep serving
    the old cached copy forever. */
-const VERSION = 'vbstats-2026-12-23d';
+const VERSION = 'vbstats-2026-12-23e';
 
 const ASSETS = [
   './',

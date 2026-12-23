@@ -195,7 +195,8 @@ older score, use the **Set** button; removing a point there drops that side's la
 
 - **Rotations are named by where the setter is** (position `S` in Teams). In a 6-2, that is the
   first setter in the lineup. Without a setter, they are named by who is in position 1.
-- Substitutions aren't tracked. They don't change a rotation, but the server shown is the starter.
+- Swaps made in [Fast mode](#fast-mode) update who is serving. Swaps you don't enter leave the
+  replaced player shown. Neither changes the rotation number.
 - A set counts only if every point on the scoreboard was logged and the first server is known.
   Older matches show no sideout numbers instead of wrong ones.
 - Stats go to the rally whose point comes next. A deciding stat entered within 8 seconds *after*
@@ -224,6 +225,23 @@ and rotations behind it. **Print / PDF** makes a copy for the bench.
 Tap a name in **Season** for that player's matches, shot chart, and last three matches against
 their own earlier ones. It leaves out ranks and team-mates on purpose, so it can be shown to the
 player.
+
+### Fast mode
+
+Tap **Fast** beside the serving line to keep up live. One tap records the player and the result
+together, so a pass and a kill is **pass, kill, +1**: three taps instead of eight. It tracks one
+team; **Track … instead** switches.
+
+- The grid follows the rally: passers when you receive, hitters after a pass or when you serve.
+  The Pass / Attack / Defence tabs jump anywhere.
+- With a lineup it lists who is on court, plus the libero, and fills in two things: a **serve in
+  play** once another touch shows the serve was in, and the setter's **assist** on a kill. Both
+  are part of the same Undo, and tapping the text in the action bar changes the assist.
+- **Subs:** tap the bench player, then who comes out. They keep that place in the serving order,
+  and Undo takes the swap back.
+- **Spot** adds where an attack landed. It's optional, so shot charts only show the ones you add.
+- The opponent's stats are mostly not recorded, so their side of the report and scouting will be thin.
+- The score still changes only when you tap it.
 
 ## Attack placement (where the ball went)
 
