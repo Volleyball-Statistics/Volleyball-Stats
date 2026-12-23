@@ -9,7 +9,7 @@ in to [shared data](#shared-data-optional) and record into one live copy togethe
 **On the iPhone:** <https://volleyball-statistics.github.io/Volleyball-Stats/> → Share → Add to Home Screen.
 
 **Try it with sample data:** <https://volleyball-statistics.github.io/Volleyball-Stats/?demo>
-opens three made-up matches. The demo keeps its own storage — it never reads or overwrites
+opens five made-up matches (the last two tracked rally by rally). The demo keeps its own storage — it never reads or overwrites
 real stats on that device — and shared-data sync is off inside it, so sample data can't
 reach a team's shared copy. **Reset** restores the sample; **Exit demo** returns to the
 real app. The sample is `demo.json` (fictional teams; first names only for one team).
@@ -60,6 +60,10 @@ means:
 - iOS Safari evicts `localStorage` for ordinary sites after 7 days of no visits.
   Home-screen apps get their own storage container and aren't subject to that, which is
   another reason to install it properly rather than just bookmarking the URL.
+
+The **Matches** tab shows a dot and a **Back up now** button when stats exist that no export
+has (not when signed in to shared data, which is already a second copy). The app also asks the
+browser not to clear its data, which the browser may refuse.
 
 Use **Matches → Export all data (JSON)** to back up. On a phone this is the only thing
 standing between you and losing a season.
@@ -122,7 +126,8 @@ only** — no surnames, birthdays, contact details or photos.
    the numbers straight into the # box (`4, 9, 15, 22`) and they're added as separate
    players in one go. Rosters are reused across matches, so you build each opponent once.
 3. **Matches** → pick the two teams and a date → Create.
-4. **Match** → pick a player, tap stats. `+` next to the set pills starts a new set.
+4. **Match** → pick a player, tap stats, tap the team that won the rally. The **Set** button
+   between the scores starts a new set.
 5. **Box Score** → full table for both teams, filterable by set, exportable to CSV. The
    **Match** picker at the top shows any past match (or use **Box Score** next to a match on
    the Matches tab) without changing which match the Match tab records into.
@@ -132,20 +137,25 @@ only** — no surnames, birthdays, contact details or photos.
 The same file reflows below 700px into a phone-first tally screen. To see it on your Mac,
 just narrow the browser window (or use Safari → Develop → Enter Responsive Design Mode).
 
-What changes:
+The Match tab is built so **a whole rally can be scored without scrolling**:
 
-- **Tabs move to a bottom bar**, in thumb reach.
-- **Roster becomes a sticky horizontal strip** of big jersey numbers that stays visible
-  while you tap, so you never scroll between "pick player" and "tap stat".
-- **Nine thumb-sized stat buttons** in a 3×3 grid — the ones you tap live — each showing
-  its running count for the set. The remaining eight (passing, ball-handling, serve in
-  play, and the error counterparts) sit behind **More stats**, which remembers whether you
-  left it open.
-- A full-width **Undo last stat** button.
-- **Box Score shows one team at a time**, with a switch at the top, instead of both teams'
-  22-column tables stacked.
-- Every control is at least 44px — the iOS minimum touch target — and no text is smaller
-  than 11px.
+- **Score tiles:** tap a team's tile when they win the rally.
+- **Every player is visible at once**, in a grid instead of a sideways strip.
+- **All 17 stats are one tap away**, a row each for attack, serve, pass and block. Each shows
+  its count for the set. There is no "More stats" to open.
+- **The action bar** above the tabs shows what you just recorded, with **Undo** that doesn't
+  time out. After a stat that ends a rally it offers **+1** for the team that won it. It only
+  offers: the score never changes by itself.
+- **Set button** (between the scores): switch or start sets, fix the score, first server, lineups.
+- The screen stays on while you score, until 10 minutes after your last tap (installed iPhone
+  apps need iOS 18.4 or later).
+- The mic and camera are icons beside the serving line. The mic opens the voice box.
+- The title bar hides while scoring, and the sync status returns if something hasn't uploaded.
+- The shot chart, recent stats and help are below the buttons. The chart follows the selected
+  player; **Whole team** (or selecting Team) shows everyone.
+- Tabs sit in a bottom bar. **Box Score** shows one team at a time under a shared match report.
+- In wide tables the names stay put while the numbers scroll.
+- Controls you tap while scoring are at least 44px, and no text is smaller than 11px.
 
 Nothing is duplicated in the data model; it's one app with two layouts.
 
@@ -155,6 +165,65 @@ anyone else's).
 
 This layout is what you get on the installed home-screen app — see
 [Installing on the iPhone](#installing-on-the-iphone) above.
+
+## Sideout, rotations and the match report
+
+The score is still entered by hand. Nothing works it out from the stats, because many points
+come from opponent errors nobody charges to a player. Tapping a team's score also logs who won that
+rally, and that is enough for the numbers that track winning most closely.
+
+1. At the start of a set, answer **Who served first?** Later sets fill it in by alternating;
+   for a deciding set, check it, since that serve is a fresh toss.
+2. Optional: **Add lineup**. Tap the six in position order 1 to 6. This adds rotations and the
+   server's name (tap it to select them). Lineups are per team, for the team on the tab.
+3. After each rally, enter its stats, then tap the winning team's score, or **+1** in the action
+   bar (`,` / `.` on a keyboard).
+
+The bar under the score shows who is serving, the rotation, live sideout %, a run of three or
+more, and a button for the next set when one finishes. **Undo** takes back your last tap, stat or point. To fix an
+older score, use the **Set** button; removing a point there drops that side's latest one.
+
+| Number | Definition |
+|---|---|
+| Sideout % | rallies won when receiving ÷ rallies received |
+| Points on serve % | rallies won when serving ÷ rallies served. Always 100% minus the opponent's sideout % |
+| Earned sideout % | sideout %, leaving out rallies where the opponent missed the serve |
+| First-ball kill % | rallies won by a kill on the receiving team's first attack ÷ rallies received |
+| Good pass % | receptions graded 2 or 3 ÷ all receptions, aces included |
+| Points earned | kills + aces + blocks. The rest of the score is opponent errors |
+| Rotation +/− | rallies won minus rallies lost in that rotation |
+
+- **Rotations are named by where the setter is** (position `S` in Teams). In a 6-2, that is the
+  first setter in the lineup. Without a setter, they are named by who is in position 1.
+- Substitutions aren't tracked. They don't change a rotation, but the server shown is the starter.
+- A set counts only if every point on the scoreboard was logged and the first server is known.
+  Older matches show no sideout numbers instead of wrong ones.
+- Stats go to the rally whose point comes next. A deciding stat entered within 8 seconds *after*
+  the point still goes to the rally that just ended.
+- First-ball kill % needs both teams' attacks, including **Kept in Play**, or it reads high.
+- Two people can record stats at once, but have **one person tap the score**.
+
+**Season** adds up every match for a team: record, match-by-match results, per-set player
+numbers (tap a heading to sort, or export CSV), and rotations over all tracked sets. "Sets"
+means sets where a player has at least one stat, since substitutions aren't tracked.
+
+### Scouting an opponent
+
+**Season → Scouting**, or **Scout** on any match, pulls together everything recorded about a
+team across all its matches: a short plan (who to serve, who to stop, where to dig them, their
+weakest rotation, their toughest server), then the passers, each hitter's shot chart, servers
+and rotations behind it. **Print / PDF** makes a copy for the bench.
+
+- It needs no extra entry, but it only knows what was recorded: log *their* passes and attacks.
+- A player isn't named in the plan on fewer than 10 passes, 12 swings or 10 serves. A zone is
+  only named when at least 35% of a hitter's located swings land in it.
+- Pick your own team to see what opponents would see.
+
+### One player's season
+
+Tap a name in **Season** for that player's matches, shot chart, and last three matches against
+their own earlier ones. It leaves out ranks and team-mates on purpose, so it can be shown to the
+player.
 
 ## Attack placement (where the ball went)
 
@@ -272,10 +341,29 @@ and it needs a connection. Offline, or anywhere the mic button says voice is una
 tap the box and use the **keyboard's dictation mic**. Recent iPhones dictate on-device, and
 Return records the line. Typing works too (`7 k` uses the keyboard-shortcut letters).
 
+## Film mode (stats from a video)
+
+Tap the **camera button** beside the mic on the Match tab and pick a match video from the
+device. It plays beside the stat pad (above it on a phone), and you enter stats as usual, by
+tap or voice. The app doesn't read stats from the video by itself.
+
+- **Every stat remembers its moment.** While a video is loaded, **Recent** lists the whole
+  match, and **▶ 12:34** on a row replays that play from 5 seconds before the tap.
+- **Controls:** −10s / −5s / +5s, ¼× to 2× speed, `Space` to play or pause, `←` `→` to skip 5s.
+- The video pauses while the shot-placement popup is open, then carries on.
+- **The video never leaves the device** and isn't saved in the app, so pick the file again
+  each time; it picks up where you left off. Only the time and an id for the file are saved
+  with the stat. Those do sync to shared data.
+- **One match can use several files.** A stat only plays against the file it came from,
+  matched on file name and length, so renaming or trimming a file breaks its links. Another
+  coach needs a copy of the same file to watch the plays.
+- MP4 (H.264) works everywhere. Links (YouTube, Hudl) don't work, only files. On an iPhone,
+  choosing a long video from Photos can take a while, because iOS prepares a copy first.
+
 ## Fixing a mistake
 
-- **Undo** (the button, or `Z`) removes the most recent stat.
-- The confirmation after each tap has its own **Undo** for that tap.
+- **Undo** (the button, or `Z`) takes back your last tap, stat or point. Pressed again, it keeps
+  going back through this device's stats.
 - **Tap any row in Recent** to change its player or stat, or delete it (Delete asks for a
   second tap). Changing an attack to a non-attack stat drops its placement, since a dig has
   no landing spot.
@@ -291,7 +379,8 @@ Return records the line. Typing works too (`7 k` uses the keyboard-shortcut lett
 | `X` | Service error     | | `M` | Block error |
 | `W` | Serve in play     | | `D` | Dig |
 | `3` `2` `1` `0` | Pass rating / reception error | | `F` | Dig error |
-| `Z` | Undo last stat    | | | |
+| `,` `.` | Point for the left / right team | | | |
+| `Z` | Undo last tap    | | `Space` `←` `→` | Film: play / pause, skip 5s |
 
 Select a player first — shortcuts record against whoever is highlighted.
 
