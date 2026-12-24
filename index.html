@@ -605,6 +605,11 @@
   .fquick{min-height:44px;display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12.5px;color:var(--muted)}
   .fquick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fquick .pbtn{min-height:44px;padding:4px 14px;font-size:12.5px;border-radius:10px;flex:none}
+  .fquick .lost.on{background:var(--warn);border-color:var(--warn);color:#1a1300}
+  .fillbar{display:flex;align-items:center;gap:7px;margin-bottom:8px;padding:7px 10px;border:1px solid var(--warn);border-radius:11px;font-size:14px}
+  .fillbar span{flex:1;min-width:0} .fillbar small{display:block;color:var(--muted);font-size:12px} .fillbar .btn{min-height:44px}
+  .fbench button.todo{border-color:var(--warn);color:var(--fg);font-variant-numeric:tabular-nums}
+  @media(max-width:700px){.fquick .pbtn{padding:4px 10px}}
   .frow{display:grid;grid-template-columns:minmax(84px,1.6fr) repeat(var(--n),minmax(0,1fr));gap:5px;margin-bottom:5px}
   .frow .fn{display:flex;align-items:center;gap:7px;min-width:0;min-height:48px;padding:0 3px;border-radius:9px;font-weight:700;font-size:13px;text-align:left}
   .frow .fn b{font-size:18px;min-width:22px} .frow .fn i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
@@ -943,6 +948,9 @@ function setRallies(m, i){
   const evs = m.events.filter(e => e.set === i+1).sort((x,y) => (x.t ?? 0) - (y.t ?? 0));
   let k = 0, fresh = false, late = false;
   for(const e of evs){
+    // filled in later: it names its rally, so timing doesn't come into it
+    const named = e.rt != null && out.find(r => r.t === e.rt);
+    if(named){ named.evs.push(e); continue; }
     while(k < out.length && (e.t ?? 0) > out[k].t){ k++; fresh = true; late = false; }
     const prev = k && (e.t ?? 0) - out[k-1].t < LATE ? out[k-1] : null, own = e.teamId === m.teamA ? 'a' : 'b';
     const winner = WINS.has(e.stat) ? own : LOSES.has(e.stat) ? OTHER[own] : null;
@@ -1587,21 +1595,71 @@ const FAST_KEY = 'vbstats.fast';
 let fastOn = localStorage.getItem(FAST_KEY) === '1';
 let stage = {key:'', v:'attack'}, benchPick = null;
 const FAST_GRID = {
-  pass:   {label:'Pass',    big:true, cols:[['pass3','3'],['pass2','2'],['pass1','1'],['recErr','Aced']], order:['L','OH','DS','OPP','','MB','S']},
-  attack: {label:'Attack',  cols:[['kill','Kill'],['attackErr','Error'],['attack0','In play']],           order:['OH','MB','OPP','','S','DS','L']},
-  defend: {label:'Defence', cols:[['dig','Dig'],['blockSolo','Block'],['blockAssist','Blk ast'],['digErr','Dig err']], order:['L','DS','OH','MB','OPP','','S']},
+  pass:   {label:'Pass',    big:true, cols:[['pass3','3'],['pass2','2'],['pass1','1'],['recErr','Aced']]},
+  attack: {label:'Attack',  cols:[['kill','Kill'],['attackErr','Error'],['attack0','In play']]},
+  defend: {label:'Defence', cols:[['dig','Dig'],['blockSolo','Block'],['blockAssist','Blk ast'],['digErr','Dig err']]},
 };
-const rallyEvents = (m, st) => { const from = st.pts?.at(-1)?.t ?? 0; return m.events.filter(e => e.set === S.ui.set && (e.t ?? Infinity) > from); };
+/* events of the rally being scored: the live one, or the one being filled in */
+const rallyEvents = (m, st) => { const from = st.pts?.at(-1)?.t ?? 0, to = st.fillT;
+  return m.events.filter(e => e.set === S.ui.set && (to && e.rt === to || e.rt == null && (e.t ?? Infinity) > from && (!to || e.t <= to))); };
+
+/* ---------- rallies the scorer lost track of ----------
+   A flag is only a time (set.miss), and belongs to the first point tapped at
+   or after it, the same way stats do. Filling one in shows the court as it
+   stood then, and each stat carries that point's time (rt), so it lands in
+   the right rally however late it's added. The score is never touched. */
+let fill = null;   // {mid, set, t}: t is the flag's time
+const missAt = (st, x) => (st.pts ?? []).findIndex(p => p.t >= x.t);
+const openMisses = st => (st.miss ?? []).map(x => ({t:x.t, n:missAt(st, x)})).filter(x => x.n >= 0).sort((a, b) => a.n - b.n);
+const missCount = m => m.sets.reduce((k, st) => k + openMisses(st).length, 0);
+/* the set as it stood before point n */
+function setBefore(st, n){
+  const pts = st.pts.slice(0, n), t = st.pts[n].t;
+  return {...st, pts, a:pts.filter(p => p.w === 'a').length, b:pts.filter(p => p.w === 'b').length,
+          subs:(st.subs ?? []).filter(x => x.t < t), fillT:t, fillW:st.pts[n].w};
+}
+function fillNow(m){
+  if(!fill || !fastOn || m?.id !== fill.mid || S.ui.set !== fill.set) return null;
+  const st = m.sets[fill.set-1], x = openMisses(st ?? {}).find(x => x.t === fill.t);
+  return x ? setBefore(st, x.n) : null;
+}
+function fillTime(m, f, ev){
+  const from = Math.max(f.pts.at(-1)?.t ?? 0, ...rallyEvents(m, f).map(e => e.t ?? 0));
+  Object.assign(ev, {rt:f.fillT, at:stamp(), t:from && from < f.fillT ? Math.floor((from + f.fillT) / 2) : f.fillT});
+}
+const dropMiss = (st, t) => { st.miss = st.miss.filter(x => x.t !== t); if(!st.miss.length) delete st.miss; };
+function flagMiss(){
+  const m = current(), st = m?.sets[S.ui.set-1]; if(!st) return;
+  const p = st.pts?.at(-1), live = (st.miss ?? []).find(x => missAt(st, x) < 0);
+  if(live){ dropMiss(st, live.t); last = null; save(); return render(); }
+  // nothing recorded yet and a point just went in: they mean the rally that ended
+  const t = p && Date.now() - p.t < 8000 && !rallyEvents(m, st).length && !(st.miss ?? []).some(x => x.t === p.t) ? p.t : stamp();
+  (st.miss ??= []).push({t});
+  last = {mid:m.id, set:S.ui.set, miss:t, msg:t === p?.t ? 'Last rally marked to fill in' : 'This rally is marked to fill in'};
+  save(); render();
+}
+function startFill(t){ fill = {mid:S.activeMatch, set:S.ui.set, t}; last = null; benchPick = null; render(); window.scrollTo(0, 0); }
+function endFill(done){
+  const st = current()?.sets[S.ui.set-1];
+  if(done && st?.miss) dropMiss(st, fill.t);
+  fill = null; last = null; save(); render();
+}
 function stageNow(m, st, ss){
   const key = [m.id, S.ui.set, st.pts?.length ?? 0, S.ui.side, st.sv].join();
   if(stage.key !== key) stage = {key, v: ss && ss.sv !== S.ui.side ? 'pass' : 'attack'};
   return stage.v;
 }
 function fastPlayers(t, st, v){
-  const six = courtNow(st, S.ui.side), rank = p => { const i = FAST_GRID[v].order.indexOf(p.pos || ''); return i < 0 ? 9 : i; };
-  // the libero comes and goes without a swap, so is always listed off the attack
-  const on = six ? t.players.filter(p => six.includes(p.id) || (p.pos === 'L' && v !== 'attack')) : t.players;
-  return {six, on:[...on].sort((a, b) => rank(a) - rank(b) || (+jersey(a) || 0) - (+jersey(b) || 0))};
+  /* One order on every tab, so a player's row never moves: by position, a sub
+     takes the row of the player they replaced, and the libero (who comes and
+     goes without a swap, and doesn't attack) is last. */
+  const six = courtNow(st, S.ui.side), ORDER = ['OH','OPP','MB','DS','','S','L'];
+  const rank = p => { const i = ORDER.indexOf(p?.pos || ''); return i < 0 ? 4 : i; };
+  const by = (a, b) => rank(a) - rank(b) || (+jersey(a) || 0) - (+jersey(b) || 0);
+  if(!six) return {six, on:[...t.players].sort(by)};
+  const on = st['l'+S.ui.side].map((id, i) => ({was:player(id), now:player(six[i])})).filter(x => x.now)
+    .sort((a, b) => by(a.was ?? a.now, b.was ?? b.now)).map(x => x.now);
+  return {six, on:v === 'attack' ? on : [...on, ...t.players.filter(p => p.pos === 'L' && !six.includes(p.id)).sort(by)]};
 }
 /* the setter who gets the assist: the one on court; with two, the back-row one */
 function setterNow(m, st, ss){
@@ -1612,18 +1670,25 @@ function setterNow(m, st, ss){
   return s.find(id => [0, 4, 5].includes((six.indexOf(id) - r + 6) % 6)) ?? s[0];
 }
 function vFast(m, st, ss){
+  const f = fillNow(m), live = st;
+  if(f){ st = f; ss = serveState(f); }
   const side = S.ui.side, t = team(sideTeam(m, side)), v = stageNow(m, st, ss), g = FAST_GRID[v];
-  const {six, on} = fastPlayers(t, st, v), bench = six ? t.players.filter(p => !six.includes(p.id) && p.pos !== 'L') : [];
+  const {six, on} = fastPlayers(t, st, v), bench = six && !f ? t.players.filter(p => !six.includes(p.id) && p.pos !== 'L') : [];
   if(!bench.some(p => p.id === benchPick)) benchPick = null;
   const evs = rallyEvents(m, st), start = !evs.length;
   const srv = six && ss?.sv === side ? player(six[ss.rot[side]]) : null;
   // mid-rally the row stays, empty, so the players never move under a thumb
-  const quick = !ss ? '' : !start ? `<div class="fquick"><span>Rally on</span></div>` : ss.sv === side
-    ? `<div class="fquick"><span>Serving: <b>${srv ? esc(pFull(srv)) : esc(t.name)}</b></span><button class="pbtn good" data-fserve="ace">Ace</button><button class="pbtn bad" data-fserve="serveErr">Missed serve</button></div>`
-    : `<div class="fquick"><span>${esc(teamName(sideTeam(m, OTHER[side])))} serving</span><button class="pbtn good" data-fserve="opp">They missed</button></div>`;
+  const flagged = !f && (live.miss ?? []).some(x => missAt(live, x) < 0);
+  const lost = f ? '' : `<button class="pbtn lost ${flagged?'on':''}" data-lost aria-pressed="${flagged}" title="Mark this rally to fill in later">Lost track</button>`;
+  const todo = f ? [] : openMisses(live), score = n => { const x = setBefore(live, n); return `${x.a}–${x.b}`; };
+  const quick = !ss || (f && !start) ? '' : !start ? `<div class="fquick"><span>Rally on</span>${lost}</div>` : ss.sv === side
+    ? `<div class="fquick"><span><b>${srv ? esc(pFull(srv)) : 'Your serve'}</b></span><button class="pbtn good" data-fserve="ace">Ace</button><button class="pbtn bad" data-fserve="serveErr">Serve error</button>${lost}</div>`
+    : `<div class="fquick"><span>${esc(teamName(sideTeam(m, OTHER[side])))} serving</span><button class="pbtn good" data-fserve="opp">They missed</button>${lost}</div>`;
   const nm = p => `<b class="num">${esc(jersey(p) || '–')}</b><i>${pName(p)}</i>`;
   return `<div class="panel fast">
     ${actBar(m, st)}
+    ${f ? `<div class="fillbar"><span>Filling in <b>${f.a}–${f.b}</b><small>${esc(teamName(sideTeam(m, f.fillW)))} won this point</small></span>
+      <button class="btn" data-fillend="0">Later</button><button class="btn primary" data-fillend="1">Done</button></div>` : ''}
     <div class="ftabs">${Object.entries(FAST_GRID).map(([k, x]) => `<button class="${k===v?'on':''}" data-fstage="${k}" aria-pressed="${k===v}">${x.label}</button>`).join('')}</div>
     ${quick}
     ${on.map(p => `<div class="frow" style="--n:${g.cols.length}">
@@ -1631,8 +1696,9 @@ function vFast(m, st, ss){
       ${g.cols.map(([k, l]) => { const s = STATS.find(x => x.key === k);
         return `<button class="pbtn ${s.tone} ${g.big && l.length === 1 ? 'big' : ''}" data-fs="${k}" data-p="${p.id}" aria-label="${esc(pFull(p))} ${s.label}">${l}</button>`; }).join('')}</div>`).join('')
       || `<div class="empty">No players on this roster. Add them in <b>Teams</b>.</div>`}
+    ${todo.length ? `<div class="fbench"><span>Fill in:</span>${todo.map(x => `<button class="todo" data-fill="${x.t}" aria-label="Fill in the rally at ${score(x.n)}">${score(x.n)}</button>`).join('')}</div>` : ''}
     <div class="fbench">
-      ${six ? (bench.length ? `<span>${benchPick ? 'Tap who comes out' : 'Sub in:'}</span>${bench.map(p => `<button class="${benchPick===p.id?'on':''}" data-fin="${p.id}">${esc(pFull(p))}</button>`).join('')}` : '')
+      ${f ? '' : six ? (bench.length ? `<span>${benchPick ? 'Tap who comes out' : 'Sub in:'}</span>${bench.map(p => `<button class="${benchPick===p.id?'on':''}" data-fin="${p.id}">${esc(pFull(p))}</button>`).join('')}` : '')
         : `<button class="link" data-lineup="${side}">Add lineup</button><span>to list only who's on court and fill in serves and assists</span>`}
       <span class="spacer"></span><button class="link" data-side="${OTHER[side]}">Track ${esc(teamName(sideTeam(m, OTHER[side])))} instead</button>
     </div>
@@ -1640,7 +1706,7 @@ function vFast(m, st, ss){
 }
 /* record for one player, plus what the rules settle; all of it is one Undo */
 function fastStat(pid, stat, side = S.ui.side){
-  const m = current(), st = m?.sets[S.ui.set-1]; if(!st) return;
+  const m = current(), st = fillNow(m) ?? m?.sets[S.ui.set-1]; if(!st) return;
   const mine = S.ui.side, ss = serveState(st), ids = [], notes = [];
   const add = (sd, who, k, auto) => {
     S.ui.side = sd; S.ui['sel_'+sideTeam(m, sd)] = who;
@@ -1666,7 +1732,7 @@ function fastStat(pid, stat, side = S.ui.side){
   save(); render();
 }
 function fastServe(k){
-  const m = current(), st = m.sets[S.ui.set-1], ss = serveState(st), sd = k === 'opp' ? OTHER[S.ui.side] : S.ui.side;
+  const m = current(), st = fillNow(m) ?? m.sets[S.ui.set-1], ss = serveState(st), sd = k === 'opp' ? OTHER[S.ui.side] : S.ui.side;
   const six = courtNow(st, sd);
   fastStat(six ? six[ss.rot[sd]] : 'TEAM', k === 'opp' ? 'serveErr' : k, sd);
 }
@@ -1689,9 +1755,9 @@ function offerPoint(m, st, ids){
   return w && !(p && p.w === w && Date.now() - p.t < 8000) ? w : null;
 }
 function actBar(m, st){
-  const l = lastHere(m), w = l?.ids ? offerPoint(m, st, l.ids) : null;
+  const l = lastHere(m), w = l?.ids && !fillNow(m) ? offerPoint(m, st, l.ids) : null;
   const main = fastOn && l?.main && m.events.find(e => e.id === l.main);
-  const text = l ? esc(l.msg) : fastOn ? 'Tap what each player did, then who won the point' : 'Player, then stat, then who won the point';
+  const text = l ? esc(l.msg) : fillNow(m) ? 'Tap what happened in this rally' : fastOn ? 'Tap what each player did, then who won the point' : 'Player, then stat, then who won the point';
   return `<div class="actbar">${main ? `<button class="what" data-edit="${l.fix}" title="Tap to change it">${text}</button>` : `<span class="what" role="status">${text}</span>`}
     ${main && ATTACK_STATS.has(main.stat) && main.x == null ? `<button class="btn" data-spot="${main.id}" title="Add where it landed">Spot</button>` : ''}
     ${w ? `<button class="btn primary" data-pt="${w},1">+1 ${esc(teamName(sideTeam(m, w)))}</button>` : ''}
@@ -1702,7 +1768,12 @@ function actBar(m, st){
 function undoLast(){
   const m = current(); if(!m) return;
   const l = lastHere(m); last = null;
+  if(!l && fillNow(m)) return toast('Nothing filled in yet to undo');   // never reach into the live rally
   if(l?.point){ tapPoint(l.point, -1); return toast('Point taken back'); }
+  if(l?.miss){
+    const st = m.sets[l.set-1];
+    if(st?.miss?.some(x => x.t === l.miss)){ dropMiss(st, l.miss); save(); render(); return toast('No longer marked'); }
+  }
   if(l?.sub){                                               // by its stamp: sync may have replaced the object
     const st = m.sets[l.set-1], n = st?.subs?.length ?? 0;
     if(n) st.subs = st.subs.filter(x => !(x.t === l.sub.t && x.in === l.sub.in && x.out === l.sub.out));
@@ -1751,7 +1822,10 @@ function newSet(){
   const prev = m.sets.at(-1)?.sv;
   m.sets.push({a:0, b:0, ...(prev && m.sets.length !== 4 ? {sv:OTHER[prev]} : {})});
   S.ui.set = m.sets.length; save(); render();
-  toast('Set ' + m.sets.length + ' started');
+  // most teams start the same six, so offer it: one tap to keep, or change it
+  const six = m.sets.at(-2)?.['l'+S.ui.side];
+  if(six){ lineup = {side:S.ui.side, six:six.filter(id => player(id)), same:true}; renderLineup(); modal.hidden = false; }
+  else toast('Set ' + m.sets.length + ' started');
 }
 
 /* ---------- lineup sheet ---------- */
@@ -1770,7 +1844,7 @@ function renderLineup(){
   sheet.innerHTML = `
     <div class="hd"><h2>${esc(t.name)} <span class="fine">· starting six, set ${S.ui.set}</span></h2>
       <button class="x" data-luclose aria-label="Close">×</button></div>
-    <p class="fine" style="margin:0 0 8px">Tap players in position order 1 to 6, as they stand at the first whistle. The net is at the top.</p>
+    ${lineup.same && six.length === 6 ? `<p style="margin:0 0 8px">Same six as set ${S.ui.set-1}. Tap <b>Save</b> to keep them, or Clear to pick again.</p>` : ''}<p class="fine" style="margin:0 0 8px">Tap players in position order 1 to 6, as they stand at the first whistle. The net is at the top.</p>
     <div class="lucourt">${[4,3,2,5,6,1].map(cell).join('')}</div>
     <div class="digs" style="flex-wrap:wrap">${t.players.filter(p => !six.includes(p.id)).map(p =>
       `<button data-luadd="${p.id}">${esc(pFull(p))}${p.pos ? ' · ' + p.pos : ''}</button>`).join('')}</div>
@@ -1784,8 +1858,8 @@ function lineupTap(t){
   const m = current(), st = m?.sets[S.ui.set-1], d = t.dataset;
   if(!st || d.luclose !== undefined) return closeLineup();
   if(d.luadd && lineup.six.length < 6) lineup.six.push(d.luadd);
-  else if(d.lupos !== undefined) lineup.six.splice(+d.lupos);        // re-pick from this position on
-  else if(d.luclear !== undefined) lineup.six = [];
+  else if(d.lupos !== undefined){ lineup.six.splice(+d.lupos); lineup.same = false; }        // re-pick from this position on
+  else if(d.luclear !== undefined){ lineup.six = []; lineup.same = false; }
   else if(d.lusame !== undefined) lineup.six = [...m.sets[S.ui.set-2]['l'+lineup.side]];
   else if(d.lusave !== undefined){
     if(st.subs) st.subs = st.subs.filter(x => x.side !== lineup.side);     // a new six starts clean
@@ -1798,6 +1872,7 @@ function lineupTap(t){
 /* + records who won the rally; − takes back that side's latest one */
 function tapPoint(side, d){
   const st = current()?.sets[S.ui.set-1]; if(!st) return;
+  fill = null;                                              // the match has moved on
   if(d > 0){
     if((st.pts?.length ?? 0) === st.a + st.b) (st.pts ??= []).push({w:side, t:stamp(), ...filmStamp()});
     st[side]++;
@@ -2152,6 +2227,7 @@ function vBox(){
       <button class="${S.ui.boxTeam==='b'?'on':''}" data-boxteam="b">${esc(teamName(m.teamB))}</button>
     </div>
   </div>
+  ${missCount(m) ? `<div class="rally"><span><b>${missCount(m)} ${missCount(m)===1?'rally is':'rallies are'} marked to fill in,</b> so these numbers may be short. Find ${missCount(m)===1?'it':'them'} in Fast mode.</span></div>` : ''}
   ${reportPanel(m)}
   <div class="boxside ${S.ui.boxTeam==='b'?'off':''}">${teamBox(m, m.teamA, f)}${placePanel(m, m.teamA, f)}</div>
   <div class="boxside ${S.ui.boxTeam==='b'?'':'off'}">${teamBox(m, m.teamB, f)}${placePanel(m, m.teamB, f)}</div>`;
@@ -2530,12 +2606,15 @@ function wire(){
   on('[data-serve]','click', e => { current().sets[S.ui.set-1].sv = e.currentTarget.dataset.serve; save(); render(); });
   on('[data-lineup]','click', e => openLineup(e.currentTarget.dataset.lineup));
   on('[data-fast]','click', () => {
-    fastOn = !fastOn; benchPick = null;
+    fastOn = !fastOn; benchPick = null; fill = null;
     try{ localStorage.setItem(FAST_KEY, fastOn ? '1' : '0'); }catch(e){}
     render();
   });
   on('[data-fstage]','click', e => { stage.v = e.currentTarget.dataset.fstage; render(); });
   on('[data-fs]','click', e => fastStat(e.currentTarget.dataset.p, e.currentTarget.dataset.fs));
+  on('[data-lost]','click', flagMiss);
+  on('[data-fill]','click', e => startFill(+e.currentTarget.dataset.fill));
+  on('[data-fillend]','click', e => endFill(e.currentTarget.dataset.fillend === '1'));
   on('[data-fserve]','click', e => fastServe(e.currentTarget.dataset.fserve));
   on('[data-spot]','click', e => { const ev = current().events.find(x => x.id === e.currentTarget.dataset.spot);
     if(ev) openPlace(ev.stat, ev.playerId ?? 'TEAM', ev.id); });
@@ -2678,7 +2757,7 @@ const BACKUP_KEY = 'vbstats.backupAt';
 function unbacked(){
   if(DEMO || sync.live) return 0;
   const at = +(localStorage.getItem(BACKUP_KEY) || 0);
-  return S.matches.filter(m => m.events.some(e => (e.t ?? 0) > at)).length;
+  return S.matches.filter(m => m.events.some(e => (e.at ?? e.t ?? 0) > at)).length;
 }
 function exportAll(){
   if(!DEMO){ try{ localStorage.setItem(BACKUP_KEY, Date.now()); }catch(e){} }
@@ -2771,6 +2850,8 @@ function addStat(stat, loc=null, who='', quiet=false){
     }
     note += ` (${ev.play ? ev.play + ' ' : ''}${SHOT_LABEL[ev.shot].toLowerCase()})`;
   }
+  const f = fillNow(m);
+  if(f) fillTime(m, f, ev);
   m.events.push(ev);
   const ids = [ev.id];
   if(loc?.dig && stat === 'attack0'){
@@ -2778,6 +2859,7 @@ function addStat(stat, loc=null, who='', quiet=false){
     const d = {id:uid(), set:S.ui.set, teamId: other,
                playerId: loc.dig === 'TEAM' ? null : loc.dig, stat:'dig', dev: DEVICE,
                ...(loc.film ?? filmStamp())};
+    if(f) fillTime(m, f, d);
     m.events.push(d); ids.push(d.id);
     const dp = d.playerId ? player(d.playerId) : null;
     note += ` · dug by ${dp ? pFull(dp) : 'team'}`;

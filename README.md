@@ -232,11 +232,18 @@ Tap **Fast** beside the serving line to keep up live. One tap records the player
 together, so a pass and a kill is **pass, kill, +1**: three taps instead of eight. It tracks one
 team; **Track … instead** switches.
 
-- The grid follows the rally: passers when you receive, hitters after a pass or when you serve.
+- The grid follows the rally: pass grades when you receive, hitters after a pass or when you serve.
   The Pass / Attack / Defence tabs jump anywhere.
 - With a lineup it lists who is on court, plus the libero, and fills in two things: a **serve in
   play** once another touch shows the serve was in, and the setter's **assist** on a kill. Both
   are part of the same Undo, and tapping the text in the action bar changes the assist.
+- Players keep the same row on every tab. A sub takes the row of the player they replaced, and
+  the libero is last.
+- **Lost track** marks a rally you couldn't keep up with; keep tapping the score. Marked rallies
+  are listed under **Fill in** by the score at the time. Tap one and the grid goes back to who
+  was on court and serving then. **Done** clears the mark; **Later** keeps it. Filling in never
+  changes the score.
+- Starting a new set offers the last set's six: **Save** keeps them.
 - **Subs:** tap the bench player, then who comes out. They keep that place in the serving order,
   and Undo takes the swap back.
 - **Spot** adds where an attack landed. It's optional, so shot charts only show the ones you add.
